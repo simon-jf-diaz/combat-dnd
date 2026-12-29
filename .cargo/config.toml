@@ -1,0 +1,3 @@
+# Intègre le runtime C : l'exe Windows marche sans rien installer d'autre.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

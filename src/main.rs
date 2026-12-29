@@ -7,9 +7,13 @@ mod storage;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
+        .expect("icône PNG valide");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Combat D&D")
+            .with_app_id("combat-dnd")
+            .with_icon(icon)
             .with_inner_size([960.0, 700.0])
             .with_min_inner_size([640.0, 400.0]),
         ..Default::default()

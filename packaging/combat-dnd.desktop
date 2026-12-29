@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Combat D&D
+Comment=Suivi des combats pour Donjons & Dragons 5e
+Exec=combat-dnd
+Icon=combat-dnd
+Terminal=false
+Categories=Game;RolePlaying;
+StartupWMClass=combat-dnd

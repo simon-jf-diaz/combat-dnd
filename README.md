@@ -13,6 +13,18 @@ Petit logiciel de bureau en Rust pour suivre les combats de Donjons & Dragons 5e
 
 ## Installation
 
+Télécharge la [dernière version](https://github.com/simon-jf-diaz/combat-dnd/releases/latest) :
+
+| Système | Avec installation | Portable, sans installation |
+| --- | --- | --- |
+| Windows 10/11 | `combat-dnd-…-windows-installeur.exe` | `combat-dnd-…-windows-portable.exe` |
+| Linux | `combat-dnd-…-linux-amd64.deb` (Ubuntu 22.04+, Mint 21+, Debian 12+) | `combat-dnd-…-linux-portable.tar.gz` |
+
+Sous Windows, SmartScreen peut afficher un avertissement car le programme n'est pas signé :
+« Informations complémentaires », puis « Exécuter quand même ».
+
+### Depuis les sources
+
 Il faut [Rust](https://rustup.rs), puis dans le dossier du projet :
 
 ```sh
@@ -35,4 +47,16 @@ cargo run --release
 
 La durée d'un état diminue à la fin du tour du combattant concerné.
 
-La sauvegarde se trouve dans `~/.local/share/combat-dnd/combat.json` sous Linux.
+La sauvegarde se trouve dans `~/.local/share/combat-dnd/combat.json` sous Linux
+et dans `%APPDATA%\combat-dnd\combat.json` sous Windows. Elle est conservée à la désinstallation.
+
+## Publier une version
+
+Changer `version` dans `Cargo.toml`, lancer `cargo check`, faire le commit, puis :
+
+```sh
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+GitHub fabrique les fichiers et publie la version automatiquement.

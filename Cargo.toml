@@ -16,3 +16,6 @@ debug = 0
 
 [profile.release]
 strip = true
+
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.34"

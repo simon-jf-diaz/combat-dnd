@@ -1,0 +1,74 @@
+name: Fabrication
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        # Ubuntu 22.04 : compatible avec les distributions plus anciennes.
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vérifier que le tag correspond à la version
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" <(tr -d '\r' < Cargo.toml)
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: Paquets Linux
+        if: runner.os == 'Linux'
+        run: |
+          packaging/linux.sh
+          sudo apt-get update
+          sudo apt-get install -y ./dist/*.deb
+          test -x /usr/bin/combat-dnd
+      - name: Installeur Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version 6.4.3 -y --no-progress }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc "/DVersion=$version" packaging\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\release\combat.exe "dist\combat-dnd-$version-windows-portable.exe"
+          # Installe puis désinstalle pour de vrai.
+          $dir = "$env:RUNNER_TEMP\installation"
+          Start-Process -Wait "dist\combat-dnd-$version-windows-installeur.exe" "/VERYSILENT /SUPPRESSMSGBOXES /DIR=$dir"
+          if (-not (Test-Path "$dir\combat-dnd.exe")) { throw "Installation échouée" }
+          Start-Process -Wait "$dir\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Combat D&D ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
