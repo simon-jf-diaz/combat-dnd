@@ -3,6 +3,7 @@
 mod app;
 mod model;
 mod storage;
+mod updater;
 
 use eframe::egui;
 
@@ -27,7 +28,9 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             cc.egui_ctx.set_theme(egui::Theme::Dark);
-            Ok(Box::new(app::App::new(path)))
+            let app = app::App::new(path);
+            app.updater.start(&cc.egui_ctx);
+            Ok(Box::new(app))
         }),
     )
 }

@@ -1,15 +1,20 @@
 [package]
 name = "combat"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Suivi des combats pour Donjons & Dragons 5e"
 
 [dependencies]
 dirs = "7.0.0"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+flate2 = "1.2.0"
 rand = "0.10.5"
+self-replace = "1.5.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
+tar = "0.4.47"
+ureq = "3.6.1"
 
 [profile.dev]
 debug = 0

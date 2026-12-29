@@ -10,6 +10,7 @@ Petit logiciel de bureau en Rust pour suivre les combats de Donjons & Dragons 5e
 - États avec durée, concentration (le DD du jet est rappelé), jets contre la mort
 - Notes par combattant
 - Annulation et sauvegarde automatique
+- Mise à jour automatique au lancement
 
 ## Installation
 
@@ -23,7 +24,15 @@ Télécharge la [dernière version](https://github.com/simon-jf-diaz/combat-dnd/
 Sous Windows, SmartScreen peut afficher un avertissement car le programme n'est pas signé :
 « Informations complémentaires », puis « Exécuter quand même ».
 
+### Mises à jour
+
+Au lancement, le logiciel cherche une nouvelle version sur GitHub. Sous Windows et en version
+portable, elle s'installe seule et sert au démarrage suivant. Avec le paquet `.deb`, un bouton
+« Installer » demande le mot de passe administrateur. Sans internet, le logiciel marche normalement.
+
 ### Depuis les sources
+
+Une version compilée soi-même ne se met pas à jour automatiquement.
 
 Il faut [Rust](https://rustup.rs), puis dans le dossier du projet :
 

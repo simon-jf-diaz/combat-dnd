@@ -3,6 +3,7 @@
 use crate::{
     model::{CONDITIONS, Combat, Combatant, Condition, Dice, Kind, NewCombatant},
     storage,
+    updater::{self, Status, Updater},
 };
 use eframe::egui::{
     self, Align, Button, Color32, ComboBox, DragValue, Frame, Key, Layout, Modifiers, ProgressBar,
@@ -92,6 +93,7 @@ pub struct App {
     condition: String,
     condition_rounds: u32,
     confirm_new: bool,
+    pub updater: Updater,
 }
 
 impl App {
@@ -109,6 +111,7 @@ impl App {
             condition: CONDITIONS[0].into(),
             condition_rounds: 0,
             confirm_new: false,
+            updater: Updater::new(),
         }
     }
 
@@ -218,6 +221,52 @@ impl App {
                 .clicked()
             {
                 self.confirm_new = true;
+            }
+        });
+    }
+
+    fn update_banner(&mut self, ui: &mut Ui) {
+        self.updater.poll();
+        if matches!(self.updater.status, Status::Quiet) {
+            return;
+        }
+        ui.separator();
+        ui.horizontal_wrapped(|ui| match &self.updater.status {
+            Status::Quiet => {}
+            Status::DebReady { version, .. } => {
+                ui.colored_label(GOLD, format!("La version {version} est disponible."));
+                if ui
+                    .button("Installer")
+                    .on_hover_text("Ton mot de passe sera demandé")
+                    .clicked()
+                {
+                    self.updater.install_deb(ui.ctx());
+                }
+            }
+            Status::Installing => {
+                ui.spinner();
+                ui.label("Installation de la mise à jour…");
+            }
+            Status::Installed { version } => {
+                ui.colored_label(GOLD, format!("La version {version} est installée."));
+                if ui
+                    .button("Redémarrer")
+                    .on_hover_text("Le combat en cours est conservé")
+                    .clicked()
+                {
+                    self.commit();
+                    match self.updater.launch_new() {
+                        Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                        Err(e) => self.message = format!("Redémarrage impossible : {e}"),
+                    }
+                }
+            }
+            Status::Failed(error) => {
+                ui.colored_label(GOLD, error);
+                ui.hyperlink_to("Télécharger à la main", updater::DOWNLOAD_PAGE);
+                if ui.button("Fermer").clicked() {
+                    self.updater.status = Status::Quiet;
+                }
             }
         });
     }
@@ -540,6 +589,7 @@ impl App {
             self.toolbar(ui, &mut actions);
             ui.separator();
             self.add_form(ui);
+            self.update_banner(ui);
             ui.add_space(6.0);
         });
         egui::Panel::bottom("status").show(ui, |ui| {

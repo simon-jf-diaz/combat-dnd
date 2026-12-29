@@ -16,6 +16,9 @@ jobs:
         # Ubuntu 22.04 : compatible avec les distributions plus anciennes.
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Active la mise à jour automatique, absente des versions compilées soi-même.
+      COMBAT_OFFICIAL: "1"
     defaults:
       run:
         shell: bash
@@ -52,6 +55,8 @@ jobs:
           Start-Process -Wait "dist\combat-dnd-$version-windows-installeur.exe" "/VERYSILENT /SUPPRESSMSGBOXES /DIR=$dir"
           if (-not (Test-Path "$dir\combat-dnd.exe")) { throw "Installation échouée" }
           Start-Process -Wait "$dir\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES"
+      - name: Tester la mise à jour automatique
+        run: packaging/test-maj.sh target/release/combat${{ runner.os == 'Windows' && '.exe' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ runner.os }}
@@ -69,6 +74,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - run: cd dist && sha256sum -- * > SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Combat D&D ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
