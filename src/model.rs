@@ -120,6 +120,22 @@ impl Combatant {
     }
 }
 
+/// Fiche d'un joueur, réutilisable d'un combat à l'autre.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedPlayer {
+    pub name: String,
+    pub ac: i32,
+    pub hp_max: i32,
+}
+
+/// Ajoute la fiche, ou remplace celle qui porte le même nom.
+pub fn save_player(players: &mut Vec<SavedPlayer>, player: SavedPlayer) {
+    match players.iter_mut().find(|p| p.name.trim() == player.name) {
+        Some(existing) => *existing = player,
+        None => players.push(player),
+    }
+}
+
 /// Données saisies pour ajouter un ou plusieurs combattants.
 pub struct NewCombatant {
     pub name: String,
@@ -188,6 +204,31 @@ impl Combat {
             });
         }
         self.sort();
+    }
+
+    pub fn has_player(&self, name: &str) -> bool {
+        self.combatants
+            .iter()
+            .any(|c| c.kind == Kind::Player && c.name.trim() == name.trim())
+    }
+
+    /// Ajoute un joueur enregistré avec tous ses PV, sauf s'il est déjà là.
+    /// Son initiative reste à 0 : c'est lui qui lance le dé.
+    pub fn add_player(&mut self, player: &SavedPlayer) -> bool {
+        let name = player.name.trim();
+        if name.is_empty() || self.has_player(name) {
+            return false;
+        }
+        self.add(NewCombatant {
+            name: name.into(),
+            kind: Kind::Player,
+            initiative: Some(0),
+            init_mod: 0,
+            hp: Dice::fixed(player.hp_max),
+            ac: player.ac,
+            count: 1,
+        });
+        true
     }
 
     pub fn remove(&mut self, id: u64) {
@@ -308,6 +349,14 @@ pub struct Dice {
 }
 
 impl Dice {
+    pub fn fixed(value: i32) -> Dice {
+        Dice {
+            count: 0,
+            sides: 1,
+            bonus: value,
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Dice> {
         const LIMIT: std::ops::RangeInclusive<i32> = 0..=9999;
         let number = |s: &str| s.parse::<i32>().ok().filter(|n| LIMIT.contains(n));
@@ -497,6 +546,27 @@ mod tests {
         c.new_encounter();
         assert_eq!(c.combatants.len(), 1);
         assert_eq!((c.current, c.round), (None, 0));
+    }
+
+    #[test]
+    fn saved_players() {
+        let player = |name: &str, hp_max| SavedPlayer {
+            name: name.into(),
+            ac: 16,
+            hp_max,
+        };
+        let mut players = Vec::new();
+        save_player(&mut players, player("Lia", 20));
+        save_player(&mut players, player("Bram", 30));
+        save_player(&mut players, player("Lia", 24));
+        assert_eq!(players, [player("Lia", 24), player("Bram", 30)]);
+
+        let mut c = Combat::default();
+        assert!(c.add_player(&players[0]));
+        assert!(!c.add_player(&players[0]), "pas de doublon");
+        assert!(!c.add_player(&player("  ", 10)));
+        let l = &c.combatants[0];
+        assert_eq!((l.hp, l.hp_max, l.ac, l.kind), (24, 24, 16, Kind::Player));
     }
 
     #[test]

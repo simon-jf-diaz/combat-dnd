@@ -1,7 +1,10 @@
 //! Interface graphique.
 
 use crate::{
-    model::{CONDITIONS, Combat, Combatant, Condition, Dice, Kind, NewCombatant},
+    model::{
+        CONDITIONS, Combat, Combatant, Condition, Dice, Kind, NewCombatant, SavedPlayer,
+        save_player,
+    },
     storage,
     updater::{self, Status, Updater},
 };
@@ -78,6 +81,8 @@ enum Action {
     Damage(u64),
     Heal(u64),
     Remove(u64),
+    /// Ajoute au combat les joueurs enregistrés à ces positions.
+    AddPlayers(Vec<usize>),
 }
 
 pub struct App {
@@ -94,11 +99,30 @@ pub struct App {
     condition_rounds: u32,
     confirm_new: bool,
     pub updater: Updater,
+    players: Vec<SavedPlayer>,
+    /// Derniers joueurs écrits sur le disque.
+    saved_players: Vec<SavedPlayer>,
+    players_path: PathBuf,
+    new_player: SavedPlayer,
+    show_players: bool,
+}
+
+fn blank_player() -> SavedPlayer {
+    SavedPlayer {
+        name: String::new(),
+        ac: 12,
+        hp_max: 10,
+    }
 }
 
 impl App {
     pub fn new(path: PathBuf) -> Self {
-        let (combat, message) = storage::load(&path);
+        let (combat, mut message) = storage::load::<Combat>(&path);
+        let players_path = path.with_file_name("joueurs.json");
+        let (players, error) = storage::load::<Vec<SavedPlayer>>(&players_path);
+        if !error.is_empty() {
+            message = error;
+        }
         App {
             committed: combat.clone(),
             combat,
@@ -112,6 +136,11 @@ impl App {
             condition_rounds: 0,
             confirm_new: false,
             updater: Updater::new(),
+            saved_players: players.clone(),
+            players,
+            players_path,
+            new_player: blank_player(),
+            show_players: false,
         }
     }
 
@@ -133,6 +162,80 @@ impl App {
         if let Err(e) = storage::save(&self.path, &self.combat) {
             self.message = format!("Échec de la sauvegarde : {e}");
         }
+    }
+
+    fn commit_players(&mut self) {
+        if self.players == self.saved_players {
+            return;
+        }
+        // Mis à jour même en cas d'échec, pour ne pas réessayer à chaque image.
+        self.saved_players = self.players.clone();
+        if let Err(e) = storage::save(&self.players_path, &self.players) {
+            self.message = format!("Échec de la sauvegarde des joueurs : {e}");
+        }
+    }
+
+    fn players_window(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
+        let mut open = self.show_players;
+        egui::Window::new("Joueurs enregistrés")
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(460.0)
+            .default_pos([210.0, 120.0])
+            .show(ctx, |ui| {
+                if self.players.is_empty() {
+                    ui.label("Aucun joueur enregistré. Ajoute le premier ci-dessous.");
+                }
+                let mut delete = None;
+                ScrollArea::vertical().max_height(350.0).show(ui, |ui| {
+                    egui::Grid::new("players").show(ui, |ui| {
+                        for (i, player) in self.players.iter_mut().enumerate() {
+                            ui.push_id(i, |ui| player_fields(ui, player));
+                            let present = self.combat.has_player(&player.name);
+                            let label = if present {
+                                "Dans le combat"
+                            } else {
+                                "Ajouter au combat"
+                            };
+                            let enabled = !present && !player.name.trim().is_empty();
+                            if ui.add_enabled(enabled, Button::new(label)).clicked() {
+                                actions.push(Action::AddPlayers(vec![i]));
+                            }
+                            if ui.button("Supprimer").clicked() {
+                                delete = Some(i);
+                            }
+                            ui.end_row();
+                        }
+                    });
+                });
+                if let Some(i) = delete {
+                    let player = self.players.remove(i);
+                    self.message = format!("{} supprimé des joueurs enregistrés.", player.name);
+                    // Permet de le remettre aussitôt en cas d'erreur.
+                    self.new_player = player;
+                }
+                if !self.players.is_empty()
+                    && ui.button("Ajouter tout le groupe au combat").clicked()
+                {
+                    actions.push(Action::AddPlayers((0..self.players.len()).collect()));
+                }
+                ui.separator();
+                ui.strong("Nouveau joueur");
+                ui.horizontal(|ui| {
+                    let enter = player_fields(ui, &mut self.new_player);
+                    if ui.button("Enregistrer").clicked() || enter {
+                        self.new_player.name = self.new_player.name.trim().into();
+                        if self.new_player.name.is_empty() {
+                            self.message = "Il faut un nom.".into();
+                        } else {
+                            let player = std::mem::replace(&mut self.new_player, blank_player());
+                            self.message = format!("{} enregistré.", player.name);
+                            save_player(&mut self.players, player);
+                        }
+                    }
+                });
+            });
+        self.show_players = open;
     }
 
     fn apply(&mut self, action: Action) {
@@ -169,6 +272,16 @@ impl App {
                     self.combat.heal(id, amount)
                 };
                 self.amounts.remove(&id);
+            }
+            Action::AddPlayers(indices) => {
+                let mut count = 0;
+                for player in indices.iter().filter_map(|&i| self.players.get(i)) {
+                    count += usize::from(self.combat.add_player(player));
+                }
+                self.message = match count {
+                    0 => "Ces joueurs sont déjà dans le combat.".into(),
+                    _ => format!("Joueurs ajoutés : {count}. Saisis leur initiative."),
+                };
             }
             Action::Remove(id) => {
                 self.combat.remove(id);
@@ -222,6 +335,12 @@ impl App {
             {
                 self.confirm_new = true;
             }
+            if ui
+                .selectable_label(self.show_players, "Joueurs enregistrés")
+                .clicked()
+            {
+                self.show_players = !self.show_players;
+            }
         });
     }
 
@@ -255,6 +374,7 @@ impl App {
                     .clicked()
                 {
                     self.commit();
+                    self.commit_players();
                     match self.updater.launch_new() {
                         Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
                         Err(e) => self.message = format!("Redémarrage impossible : {e}"),
@@ -382,7 +502,7 @@ impl App {
             ui.label("PV max");
             ui.add(DragValue::new(&mut c.hp_max).range(1..=9999));
             ui.end_row();
-            ui.label("PV temporaires");
+            ui.label("PV bonus");
             ui.add(DragValue::new(&mut c.hp_temp).range(0..=9999));
             ui.end_row();
             ui.label("CA");
@@ -390,6 +510,21 @@ impl App {
             ui.end_row();
         });
         ui.checkbox(&mut c.concentration, "Concentration");
+        if c.kind == Kind::Player
+            && !c.name.trim().is_empty()
+            && ui
+                .button("Enregistrer ce joueur")
+                .on_hover_text("Garde son nom, sa CA et ses PV max pour les prochains combats")
+                .clicked()
+        {
+            let player = SavedPlayer {
+                name: c.name.trim().into(),
+                ac: c.ac,
+                hp_max: c.hp_max,
+            };
+            self.message = format!("{} enregistré.", player.name);
+            save_player(&mut self.players, player);
+        }
 
         ui.separator();
         ui.strong("États");
@@ -450,6 +585,23 @@ impl App {
     }
 }
 
+/// Nom, CA et PV max ; renvoie vrai si Entrée a été pressée dans le nom.
+fn player_fields(ui: &mut Ui, player: &mut SavedPlayer) -> bool {
+    ui.horizontal(|ui| {
+        let name = ui.add(
+            TextEdit::singleline(&mut player.name)
+                .hint_text("Nom")
+                .desired_width(120.0),
+        );
+        ui.label("CA");
+        ui.add(DragValue::new(&mut player.ac).range(0..=50));
+        ui.label("PV max");
+        ui.add(DragValue::new(&mut player.hp_max).range(1..=9999));
+        entered(ui, &name)
+    })
+    .inner
+}
+
 /// Entrée a été pressée dans ce champ.
 fn entered(ui: &Ui, response: &egui::Response) -> bool {
     response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
@@ -482,6 +634,9 @@ fn row(
         }
         ui.label(name);
         ui.label(format!("CA {}", c.ac));
+        ui.label("PV bonus");
+        ui.add(DragValue::new(&mut c.hp_temp).range(0..=9999))
+            .on_hover_text("Perdus en premier quand le combattant subit des dégâts");
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let open = *selected == Some(c.id);
@@ -508,7 +663,7 @@ fn row(
     let ratio = (c.hp as f32 / c.hp_max.max(1) as f32).clamp(0.0, 1.0);
     let mut text = format!("{} / {} PV", c.hp, c.hp_max);
     if c.hp_temp > 0 {
-        text += &format!("  (+{} temporaires)", c.hp_temp);
+        text += &format!("  (+{} bonus)", c.hp_temp);
     }
     if dead {
         text += "  Mort";
@@ -633,12 +788,15 @@ impl App {
             });
         }
 
+        self.players_window(&ctx, &mut actions);
+
         for action in actions {
             self.apply(action);
         }
         // Les saisies directes sont enregistrées une fois terminées.
         if !ctx.input(|i| i.pointer.any_down()) && ctx.memory(|m| m.focused().is_none()) {
             self.commit();
+            self.commit_players();
         }
     }
 }
@@ -650,6 +808,7 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.commit();
+        self.commit_players();
     }
 }
 
@@ -697,11 +856,35 @@ mod tests {
         app.apply(Action::Damage(id));
         frame(&ctx, &mut app, vec![]);
         assert_eq!(app.combat.combatants[0].hp, 6);
-        assert_eq!(storage::load(&path).0, app.combat);
+        assert_eq!(storage::load::<Combat>(&path).0, app.combat);
 
         frame(&ctx, &mut app, vec![press(Key::Z, Modifiers::COMMAND)]);
         assert_eq!(app.combat.combatants[0].hp, 10);
         assert_eq!(app.combat.round, 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn players_are_kept_between_sessions() {
+        let dir = std::env::temp_dir().join(format!("combat-dnd-joueurs-{}", std::process::id()));
+        let path = dir.join("combat.json");
+        let ctx = egui::Context::default();
+        let mut app = App::new(path.clone());
+        app.show_players = true;
+        for name in ["Lia", "Bram"] {
+            let player = SavedPlayer {
+                name: name.into(),
+                ..blank_player()
+            };
+            save_player(&mut app.players, player);
+        }
+        frame(&ctx, &mut app, vec![]);
+
+        let mut app = App::new(path);
+        assert_eq!(app.players.len(), 2);
+        app.apply(Action::AddPlayers(vec![0, 1]));
+        app.apply(Action::AddPlayers(vec![0]));
+        assert_eq!(app.combat.combatants.len(), 2);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

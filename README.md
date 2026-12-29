@@ -5,7 +5,8 @@ Petit logiciel de bureau en Rust pour suivre les combats de Donjons & Dragons 5e
 ## Fonctions
 
 - Ordre d'initiative, tours et rounds ; les morts sont passés automatiquement
-- Points de vie, PV temporaires, dégâts et soins (nombre ou dés, par exemple `2d6+3`)
+- Joueurs enregistrés (nom, CA, PV max), à ajouter au combat en un clic
+- Points de vie, PV bonus modifiables à tout moment, dégâts et soins (nombre ou dés, par exemple `2d6+3`)
 - Ajout de groupes de monstres numérotés, avec PV tirés aux dés
 - États avec durée, concentration (le DD du jet est rappelé), jets contre la mort
 - Notes par combattant
@@ -57,7 +58,8 @@ cargo run --release
 La durée d'un état diminue à la fin du tour du combattant concerné.
 
 La sauvegarde se trouve dans `~/.local/share/combat-dnd/combat.json` sous Linux
-et dans `%APPDATA%\combat-dnd\combat.json` sous Windows. Elle est conservée à la désinstallation.
+et dans `%APPDATA%\combat-dnd\combat.json` sous Windows,
+avec les joueurs enregistrés à côté, dans `joueurs.json`. Elle est conservée à la désinstallation.
 
 ## Publier une version
 
