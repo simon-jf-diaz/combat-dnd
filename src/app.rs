@@ -247,7 +247,7 @@ impl App {
             submit |= entered(ui, &hp);
             ui.label("CA");
             ui.add(DragValue::new(&mut form.ac).range(0..=50));
-            ui.label("Mod. init.");
+            ui.label("Mod. initiative");
             ui.add(DragValue::new(&mut form.init_mod).range(-10..=30));
             ui.label("Initiative");
             let initiative = ui
@@ -416,6 +416,7 @@ fn row(
 ) {
     let dead = c.is_dead();
     ui.horizontal(|ui| {
+        ui.label("Initiative");
         ui.add(DragValue::new(&mut c.initiative).range(-99..=99))
             .on_hover_text("Initiative");
         let color = match c.kind {
