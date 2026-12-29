@@ -5,6 +5,7 @@ Petit logiciel de bureau en Rust pour suivre les combats de Donjons & Dragons 5e
 ## Fonctions
 
 - Ordre d'initiative, tours et rounds ; les morts sont passés automatiquement
+- Fin du combat à la fin du tour où le dernier ennemi est mort
 - Joueurs enregistrés (nom, CA, PV max), à ajouter au combat en un clic
 - Points de vie, PV bonus modifiables à tout moment, dégâts et soins (nombre ou dés, par exemple `2d6+3`)
 - Ajout de groupes de monstres numérotés, avec PV tirés aux dés

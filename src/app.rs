@@ -294,8 +294,11 @@ impl App {
     fn toolbar(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
         ui.horizontal_wrapped(|ui| {
             let started = self.combat.current.is_some();
+            let finished = !started && self.combat.enemies_defeated();
             let title = if started {
                 format!("Round {}", self.combat.round)
+            } else if finished {
+                "Combat terminé".into()
             } else {
                 "Préparation".into()
             };
@@ -307,7 +310,7 @@ impl App {
             };
             let any = !self.combat.combatants.is_empty();
             if ui
-                .add_enabled(any, Button::new(RichText::new(label).strong()))
+                .add_enabled(any && !finished, Button::new(RichText::new(label).strong()))
                 .on_hover_text("Espace")
                 .clicked()
             {

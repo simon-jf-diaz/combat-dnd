@@ -260,6 +260,16 @@ impl Combat {
         self.round = 0;
     }
 
+    /// Il y a des ennemis et ils sont tous morts.
+    pub fn enemies_defeated(&self) -> bool {
+        let mut enemies = self
+            .combatants
+            .iter()
+            .filter(|c| c.kind == Kind::Enemy)
+            .peekable();
+        enemies.peek().is_some() && enemies.all(Combatant::is_dead)
+    }
+
     /// Commence le combat, ou termine le tour en cours et passe au suivant.
     pub fn next_turn(&mut self) -> String {
         self.sort();
@@ -268,6 +278,11 @@ impl Combat {
             .and_then(|id| self.combatants.iter().position(|c| c.id == id));
         let mut message = String::new();
         match position {
+            None if self.enemies_defeated() => {
+                return "Tous les ennemis sont morts : ajoute des ennemis ou clique sur \
+                        « Nouveau combat »."
+                    .into();
+            }
             None => {
                 self.round = 1;
                 self.go_to_next_alive(0);
@@ -287,6 +302,15 @@ impl Combat {
                 });
                 if !expired.is_empty() {
                     message = format!("{} : fin de {}. ", c.name, expired.join(", "));
+                }
+                if self.enemies_defeated() {
+                    message += &format!(
+                        "Combat terminé au round {} : tous les ennemis sont morts !",
+                        self.round
+                    );
+                    self.current = None;
+                    self.round = 0;
+                    return message;
                 }
                 self.go_to_next_alive(index + 1);
             }
@@ -437,6 +461,7 @@ mod tests {
     fn turn_order_skips_dead_and_counts_rounds() {
         let mut c = combat(&[
             ("Orc", Kind::Enemy, 12),
+            ("Troll", Kind::Enemy, 1),
             ("Lia", Kind::Player, 18),
             ("Bram", Kind::Player, 5),
         ]);
@@ -446,7 +471,37 @@ mod tests {
         c.next_turn();
         assert_eq!((current(&c), c.round), ("Bram", 1));
         c.next_turn();
+        assert_eq!((current(&c), c.round), ("Troll", 1));
+        c.next_turn();
         assert_eq!((current(&c), c.round), ("Lia", 2));
+    }
+
+    #[test]
+    fn combat_ends_with_the_turn_when_all_enemies_are_dead() {
+        let mut c = combat(&[
+            ("Lia", Kind::Player, 18),
+            ("Orc", Kind::Enemy, 12),
+            ("Gobelin", Kind::Enemy, 5),
+        ]);
+        c.next_turn();
+        c.damage(id(&c, "Orc"), 10);
+        c.next_turn();
+        assert_eq!(current(&c), "Gobelin");
+        c.damage(id(&c, "Gobelin"), 10);
+        assert!(c.current.is_some(), "le tour en cours continue");
+        assert!(c.next_turn().contains("Combat terminé au round 1"));
+        assert_eq!((c.current, c.round), (None, 0));
+        // Un appui de trop sur Espace ne relance pas le combat.
+        c.next_turn();
+        assert_eq!(c.current, None);
+    }
+
+    #[test]
+    fn combat_without_enemies_goes_on() {
+        let mut c = combat(&[("Lia", Kind::Player, 18), ("Bram", Kind::Player, 5)]);
+        c.next_turn();
+        c.next_turn();
+        assert_eq!(current(&c), "Bram");
     }
 
     #[test]
